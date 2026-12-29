@@ -33,6 +33,7 @@ interface Props {
 	tags: TagEntity[];
 	notesSource: string;
 	notesOrder: PreviewsOrder[];
+	notesViewMode: string;
 	uncompletedTodosOnTop: boolean;
 	showCompletedTodos: boolean;
 	noteSelectionEnabled: boolean;
@@ -69,6 +70,10 @@ class NotesScreenComponent extends BaseScreenComponent<ComponentProps, State> {
 		const newProps = { ...this.props };
 		newProps.notesSource = '';
 		await this.refreshNotes(newProps);
+	};
+
+	private notesViewModeButton_press = () => {
+		Setting.setValue('notes.viewMode', this.props.notesViewMode === 'grid' ? 'list' : 'grid');
 	};
 
 	private sortButton_press = async () => {
@@ -319,6 +324,8 @@ class NotesScreenComponent extends BaseScreenComponent<ComponentProps, State> {
 					title={iconString + title}
 					showBackButton={false}
 					sortButton_press={this.sortButton_press}
+					notesViewMode={this.props.notesViewMode}
+					onNotesViewModePress={this.notesViewModeButton_press}
 					folderPickerOptions={this.folderPickerOptions()}
 					showSearchButton={true}
 					showSideMenuButton={true}
@@ -352,6 +359,7 @@ const NotesScreen = connect((state: AppState) => {
 		themeId: state.settings.theme,
 		noteSelectionEnabled: state.noteSelectionEnabled,
 		notesOrder: stateUtils.notesOrder(state.settings),
+		notesViewMode: state.settings['notes.viewMode'],
 	};
 })(NotesScreenWrapper);
 
