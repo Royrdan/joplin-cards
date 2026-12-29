@@ -6,9 +6,13 @@ An unofficial fork of the [Joplin](https://github.com/laurent22/joplin) Android 
 
 - **Cards everywhere:** notebooks, tags, "All notes" and search results. The plain note list is gone.
 - **Previews:** the first lines of the note, checklists with their state, and the first picture.
+- **Checklists:** items can be ticked on the card. What's left to do comes first.
+- **Colours:** long-press notes, then ⋮ > Card colour, or use the menu inside a note. Colours sync with the note, but only this app shows them.
 - **Pinned notes:** shown first, in their own section. Long-press notes and tap the pin, or use the menu inside a note. Pins are an ordinary `pinned` tag, so they sync and also work from the official apps.
 - **Sub-notebooks:** shown as cards at the top of their parent notebook.
 - **Notebooks without previews:** notes in the notebooks listed in Configuration > Appearance only show their title. The default is `Logins and Keys`. This only affects the cards; it isn't encryption.
+
+- **Updates:** the app looks for new [releases](https://github.com/Royrdan/joplin-cards/releases) on GitHub and offers the download. This can be turned off in Configuration.
 
 Sync, encryption and the editor are unchanged. The app ID is `net.cozic.joplin.cards`, so it installs next to the official app.
 
@@ -18,6 +22,10 @@ Sync, encryption and the editor are unchanged. The app ID is `net.cozic.joplin.c
 - `dev`: the upstream development branch.
 
 To move to a newer release, merge its `android-v*` tag into `cards`.
+
+## Releasing
+
+Update `cardsVersion` in `packages/app-mobile/utils/cardsUpdate.ts`, build and sign the APK with the same key as before, then publish it in a release tagged `cards-v<version>`.
 
 ## Building
 

@@ -5,6 +5,7 @@ import { Text, StyleSheet, View, ViewStyle, AccessibilityInfo, Pressable, Image 
 import Note from '@joplin/lib/models/Note';
 import { themeStyle } from './global-style';
 import { _ } from '@joplin/lib/locale';
+import shim from '@joplin/lib/shim';
 import { AppState } from '../utils/types';
 import { Dispatch } from 'redux';
 import { NoteEntity } from '@joplin/lib/services/database/types';
@@ -14,6 +15,10 @@ import Icon from './Icon';
 import isSyncDisabledConflict from '@joplin/lib/services/noteList/isSyncDisabledConflict';
 import Folder from '@joplin/lib/models/Folder';
 import Resource from '@joplin/lib/models/Resource';
+import { MarkupLanguage } from '@joplin/renderer';
+import { ThemeAppearance } from '@joplin/lib/themes/type';
+import { ChecklistItem, parseChecklist, saveItemChecked } from '../utils/noteChecklist';
+import { cardBackground, colorFromUserData } from '../utils/noteColors';
 import getNotePreviewText from '../utils/getNotePreviewText';
 import { clearNoteOpenTransition, requestNoteOpenTransition } from '../utils/noteOpenTransition';
 
@@ -29,7 +34,18 @@ interface Props {
 	selectedNoteIds: string[];
 }
 
+interface CardContent {
+	noteId: string;
+	preview: string;
+	imageUri: string;
+	items: ChecklistItem[];
+	color: string;
+}
+
+const emptyContent: CardContent = { noteId: '', preview: '', imageUri: '', items: [], color: '' };
+
 const previewLineCount = 7;
+const maxChecklistItems = 8;
 const thumbnailHeight = 110;
 
 // Local path of the first image of the note that is downloaded and decrypted, if any.
@@ -57,7 +73,7 @@ const useStyles = (themeId: number, width: number) => {
 		const card: ViewStyle = {
 			width,
 			minHeight: 110,
-			maxHeight: 260,
+			maxHeight: 380,
 			borderWidth: 1,
 			borderColor: theme.dividerColor,
 			borderRadius: 8,
@@ -98,6 +114,12 @@ const useStyles = (themeId: number, width: number) => {
 				color: theme.colorFaded,
 				fontSize: theme.fontSizeSmaller,
 			},
+			checklist: { marginTop: 4 },
+			checklistItem: { flexDirection: 'row', alignItems: 'center', minHeight: 30 },
+			checkbox: { paddingRight: 8, paddingVertical: 5 },
+			checkboxIcon: { color: theme.color, fontSize: theme.fontSize * 1.15 },
+			itemText: { flex: 1, color: theme.color, fontSize: theme.fontSizeSmaller },
+			itemTextChecked: { flex: 1, color: theme.colorFaded, fontSize: theme.fontSizeSmaller, textDecorationLine: 'line-through' },
 			thumbnail: {
 				width: width - 2,
 				height: thumbnailHeight,
@@ -117,8 +139,8 @@ const NoteGridCardComponent: React.FC<Props> = memo(props => {
 	const styles = useStyles(props.themeId, props.width);
 	const suppressPressUntilRef = useRef(0);
 	const cardRef = useRef<View>(null);
-	const [preview, setPreview] = useState('');
-	const [imageUri, setImageUri] = useState('');
+	const [content, setContent] = useState<CardContent>(emptyContent);
+	const [reloadCounter, setReloadCounter] = useState(0);
 
 	const note = props.note ?? {};
 	const noteId = note.id;
@@ -130,20 +152,55 @@ const NoteGridCardComponent: React.FC<Props> = memo(props => {
 	// that are actually rendered (the grid is virtualized).
 	useEffect(() => {
 		let cancelled = false;
-		setPreview('');
-		setImageUri('');
 		if (!noteId || isEncrypted || isLocked) return () => {};
 		void (async () => {
-			const withBody = await Note.load(noteId, { fields: ['body', 'parent_id'] });
+			const withBody = await Note.load(noteId, { fields: ['body', 'parent_id', 'user_data', 'markup_language'] });
 			if (cancelled || !withBody) return;
+			const newContent: CardContent = { ...emptyContent, noteId, color: colorFromUserData(withBody.user_data) };
+
 			const folder = await Folder.load(withBody.parent_id);
-			if (cancelled || (folder && isPreviewHidden(folder.title, props.hidePreviewNotebooks))) return;
-			setPreview(getNotePreviewText(withBody.body));
-			const uri = await firstImageUri(withBody.body);
-			if (!cancelled) setImageUri(uri);
+			if (!folder || !isPreviewHidden(folder.title, props.hidePreviewNotebooks)) {
+				const isHtml = withBody.markup_language === MarkupLanguage.Html;
+				const { items, otherText } = isHtml ? { items: [], otherText: withBody.body } : parseChecklist(withBody.body);
+				newContent.items = items;
+				newContent.preview = getNotePreviewText(otherText);
+				newContent.imageUri = await firstImageUri(withBody.body);
+			}
+			if (cancelled) return;
+
+			setContent(previous => {
+				// Show what's left to do first. The order is then kept while the list has the same
+				// items, so that they don't move under the finger when they are ticked.
+				const sources = (list: ChecklistItem[]) => list.map(i => `${i.line} ${i.source}`).sort().join('\n');
+				if (previous.noteId === noteId && sources(previous.items) === sources(newContent.items)) {
+					const lines = previous.items.map(i => i.line);
+					newContent.items = lines.map(line => newContent.items.find(i => i.line === line));
+				} else {
+					newContent.items = [...newContent.items.filter(i => !i.checked), ...newContent.items.filter(i => i.checked)];
+				}
+				return newContent;
+			});
 		})();
 		return () => { cancelled = true; };
-	}, [noteId, note.parent_id, note.updated_time, isEncrypted, isLocked, props.hidePreviewNotebooks]);
+	}, [noteId, note.parent_id, note.updated_time, isEncrypted, isLocked, props.hidePreviewNotebooks, reloadCounter]);
+
+	// The previous content stays visible while it's being refreshed, but should never be shown for
+	// another note, or once the note is locked.
+	const { preview, imageUri, items, color } = content.noteId === noteId && !isEncrypted && !isLocked ? content : emptyContent;
+
+	const onToggleItem = useCallback(async (item: ChecklistItem) => {
+		const checked = !item.checked;
+		setContent(previous => {
+			if (previous.noteId !== noteId) return previous;
+			return { ...previous, items: previous.items.map(i => i.line === item.line ? { ...i, checked } : i) };
+		});
+		try {
+			await saveItemChecked(noteId, item, checked);
+		} catch (error) {
+			void shim.showErrorDialog(error.message);
+			setReloadCounter(value => value + 1);
+		}
+	}, [noteId]);
 
 	const onPress = useCallback(() => {
 		if (Date.now() < suppressPressUntilRef.current) return;
@@ -201,10 +258,35 @@ const NoteGridCardComponent: React.FC<Props> = memo(props => {
 	const selectDeselectLabel = isSelected ? _('Deselect') : _('Select');
 	const onLongPressProps = useOnLongPressProps({ onLongPress, actionDescription: selectDeselectLabel });
 
+	const background = cardBackground(color, themeStyle(props.themeId).appearance === ThemeAppearance.Dark);
+	const backgroundStyle = background && !isSelected ? { backgroundColor: background, borderColor: background } : null;
+
+	const visibleItems = items.slice(0, imageUri ? maxChecklistItems / 2 : maxChecklistItems);
+	const renderItem = (item: ChecklistItem) => {
+		const label = getNotePreviewText(item.source);
+		return <View key={item.line} style={styles.checklistItem}>
+			<Pressable
+				style={styles.checkbox}
+				hitSlop={{ left: 10, right: 4 }}
+				accessibilityRole='checkbox'
+				accessibilityLabel={label}
+				accessibilityState={{ checked: item.checked }}
+				// While selecting notes, the whole card selects the note
+				onPress={props.noteSelectionEnabled ? onPress : () => onToggleItem(item)}
+				onLongPress={onLongPress}
+			>
+				<Icon name={item.checked ? 'ionicon checkbox-outline' : 'ionicon square-outline'} style={styles.checkboxIcon} accessibilityLabel={null} />
+			</Pressable>
+			<Text style={item.checked ? styles.itemTextChecked : styles.itemText} numberOfLines={1}>{label}</Text>
+		</View>;
+	};
+
 	return (
 		<Pressable
 			ref={cardRef}
-			style={[isSelected ? styles.cardSelected : styles.card, isTodo && todoCompleted ? styles.completed : null]}
+			style={[isSelected ? styles.cardSelected : styles.card, backgroundStyle, isTodo && todoCompleted ? styles.completed : null]}
+			// Otherwise screen readers can't reach the checkboxes
+			accessible={!visibleItems.length}
 			accessibilityRole='button'
 			accessibilityHint={props.noteSelectionEnabled ? '' : _('Opens note')}
 			aria-pressed={props.noteSelectionEnabled ? isSelected : undefined}
@@ -232,7 +314,11 @@ const NoteGridCardComponent: React.FC<Props> = memo(props => {
 				<Text style={styles.title} numberOfLines={2}>{noteTitle}</Text>
 				{props.pinned && <Icon name='fas fa-thumbtack' style={styles.pinIcon} accessibilityLabel={_('Pinned')} />}
 			</View>
-			{!!preview && <Text style={styles.preview} numberOfLines={imageUri ? 3 : previewLineCount}>{preview}</Text>}
+			{!!preview && <Text style={styles.preview} numberOfLines={items.length ? 2 : (imageUri ? 3 : previewLineCount)}>{preview}</Text>}
+			{!!visibleItems.length && <View style={styles.checklist}>
+				{visibleItems.map(renderItem)}
+				{items.length > visibleItems.length && <Text style={styles.preview}>{_('+ %d more', items.length - visibleItems.length)}</Text>}
+			</View>}
 		</Pressable>
 	);
 });

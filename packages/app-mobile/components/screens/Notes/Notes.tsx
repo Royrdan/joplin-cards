@@ -3,6 +3,7 @@ import { AppState as RNAppState, View, StyleSheet, NativeEventSubscription, View
 import { stateUtils } from '@joplin/lib/reducer';
 import { connect } from 'react-redux';
 import NoteList from '../../NoteList';
+import UpdateNotice from '../../UpdateNotice';
 import Folder from '@joplin/lib/models/Folder';
 import Tag from '@joplin/lib/models/Tag';
 import Note, { PreviewsOrder } from '@joplin/lib/models/Note';
@@ -323,6 +324,7 @@ class NotesScreenComponent extends BaseScreenComponent<ComponentProps, State> {
 					showSearchButton={true}
 					showSideMenuButton={true}
 				/>
+				<UpdateNotice />
 				<NoteList />
 				{actionButtonComp}
 			</AccessibleView>

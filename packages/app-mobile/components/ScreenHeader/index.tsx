@@ -5,6 +5,9 @@ import { View, Text, StyleSheet, TouchableOpacity, ViewStyle, TextStyle, ImageSt
 import BackButtonService from '../../services/BackButtonService';
 import NavService from '@joplin/lib/services/NavService';
 import { _, _n } from '@joplin/lib/locale';
+import { chooseNotesColor } from '../../utils/noteColors';
+import { DialogContext } from '../DialogManager';
+import { DialogControl } from '../DialogManager/types';
 import { toggleNotesPinned } from '../../utils/notePins';
 import Note from '@joplin/lib/models/Note';
 import Folder from '@joplin/lib/models/Folder';
@@ -96,6 +99,8 @@ interface ScreenHeaderState {
 }
 
 class ScreenHeaderComponent extends PureComponent<ScreenHeaderProps, ScreenHeaderState> {
+	public static contextType = DialogContext;
+
 	private cachedStyles: Record<number, ReturnType<typeof StyleSheet.create>>;
 	public constructor(props: ScreenHeaderProps) {
 		super(props);
@@ -260,6 +265,26 @@ class ScreenHeaderComponent extends PureComponent<ScreenHeaderProps, ScreenHeade
 			await Note.duplicateMultipleNotes(noteIds, { ensureUniqueTitle: true });
 		} catch (error) {
 			alert(_n('This note could not be duplicated: %s', 'These notes could not be duplicated: %s', noteIds.length, error.message));
+		}
+	}
+
+	private async moreActionsButton_press() {
+		const noteIds = this.props.selectedNoteIds;
+		const dialogs = this.context as DialogControl;
+		const action = await dialogs.showMenu<string>(_('Selected notes'), [
+			{ text: _('Card colour'), id: 'color' },
+			{ text: _('Duplicate'), id: 'duplicate' },
+		]);
+
+		if (action === 'duplicate') {
+			await this.duplicateButton_press();
+		} else if (action === 'color') {
+			this.props.dispatch({ type: 'NOTE_SELECTION_END' });
+			try {
+				await chooseNotesColor(dialogs, noteIds);
+			} catch (error) {
+				alert(_('Could not change the colour: %s', error.message));
+			}
 		}
 	}
 
@@ -539,19 +564,19 @@ class ScreenHeaderComponent extends PureComponent<ScreenHeaderProps, ScreenHeade
 			);
 		}
 
-		function duplicateButton(styles: ScreenHeaderStyles, onPress: OnPressCallback, disabled: boolean) {
+		function moreActionsButton(styles: ScreenHeaderStyles, onPress: OnPressCallback, disabled: boolean) {
 			return (
 				<IconButton
 					onPress={onPress}
 					disabled={disabled}
 
 					themeId={themeId}
-					description={_('Duplicate')}
+					description={_('More actions')}
 					accessibilityHint={
-						disabled ? null : _('Duplicate selected notes')
+						disabled ? null : _('Change the colour of the selected notes, or duplicate them')
 					}
 					contentWrapperStyle={disabled ? styles.iconButtonDisabled : styles.iconButton}
-					iconName='ionicon copy'
+					iconName='ionicon ellipsis-vertical'
 					iconStyle={styles.topIcon}
 				/>
 			);
@@ -697,7 +722,7 @@ class ScreenHeaderComponent extends PureComponent<ScreenHeaderProps, ScreenHeade
 		const customDeleteButtonComp = this.props.onDeleteButtonPress ? customDeleteButton(this.styles(), this.props.onDeleteButtonPress) : null;
 		const deleteButtonComp = showStandardDeleteButton ? deleteButton(this.styles(), () => this.deleteButton_press(), headerItemDisabled) : null;
 		const restoreButtonComp = selectedFolderInTrash && this.props.noteSelectionEnabled ? restoreButton(this.styles(), () => this.restoreButton_press(), headerItemDisabled) : null;
-		const duplicateButtonComp = !selectedFolderInTrash && this.props.noteSelectionEnabled ? duplicateButton(this.styles(), () => this.duplicateButton_press(), headerItemDisabled) : null;
+		const moreActionsButtonComp = !selectedFolderInTrash && this.props.noteSelectionEnabled ? moreActionsButton(this.styles(), () => this.moreActionsButton_press(), headerItemDisabled) : null;
 		const sortButtonComp = !this.props.noteSelectionEnabled && this.props.sortButton_press ? sortButton(this.styles(), () => this.props.sortButton_press()) : null;
 		const pinButtonComp = !selectedFolderInTrash && this.props.noteSelectionEnabled ? pinButton(this.styles(), () => this.pinButton_press(), headerItemDisabled) : null;
 		const togglePluginEditorButton = renderTogglePluginEditorButton(this.styles(), () => CommandService.instance().execute('toggleEditorPlugin'), false);
@@ -757,8 +782,8 @@ class ScreenHeaderComponent extends PureComponent<ScreenHeaderProps, ScreenHeade
 					)}
 					{titleComp}
 					{restoreButtonComp}
-					{duplicateButtonComp}
 					{pinButtonComp}
+					{moreActionsButtonComp}
 					{sortButtonComp}
 					{menuComp}
 				</View>

@@ -1437,6 +1437,23 @@ const builtInMetadata = (Setting: typeof SettingType) => {
 			isGlobal: true,
 		},
 
+		'cards.checkForUpdates': {
+			value: true,
+			type: SettingItemType.Bool,
+			public: true,
+			appTypes: [AppType.Mobile],
+			section: 'application',
+			label: () => _('Check for new versions of Joplin Cards'),
+			description: () => _('Looks at the releases on GitHub. No note data is sent.'),
+			storage: SettingStorage.File,
+			isGlobal: true,
+		},
+		'cards.dismissedUpdate': {
+			value: '',
+			type: SettingItemType.String,
+			public: false,
+			appTypes: [AppType.Mobile],
+		},
 		'notes.hidePreviewNotebooks': {
 			value: 'Logins and Keys',
 			type: SettingItemType.String,

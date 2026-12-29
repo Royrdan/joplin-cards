@@ -11,6 +11,7 @@ import * as React from 'react';
 import { Keyboard, View, TextInput, StyleSheet, Linking, Share, NativeSyntheticEvent, useWindowDimensions, Text } from 'react-native';
 import { Platform, PermissionsAndroid } from 'react-native';
 import { connect } from 'react-redux';
+import { chooseNotesColor } from '../../../utils/noteColors';
 import { toggleNotesPinned } from '../../../utils/notePins';
 import Note from '@joplin/lib/models/Note';
 import BaseItem from '@joplin/lib/models/BaseItem';
@@ -1744,6 +1745,17 @@ class NoteScreenComponent extends BaseScreenComponent<ComponentProps, State> imp
 				onPress: async () => {
 					try {
 						await toggleNotesPinned([note.id]);
+					} catch (error) {
+						await this.props.dialogs.error(error.message);
+					}
+				},
+			});
+			output.push({
+				title: _('Card colour'),
+				icon: 'material palette-outline',
+				onPress: async () => {
+					try {
+						await chooseNotesColor(this.props.dialogs, [note.id]);
 					} catch (error) {
 						await this.props.dialogs.error(error.message);
 					}

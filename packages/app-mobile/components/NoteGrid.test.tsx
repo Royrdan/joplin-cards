@@ -5,8 +5,8 @@ import { AppState } from '../utils/types';
 import { Store } from 'redux';
 import createMockReduxStore from '../utils/testing/createMockReduxStore';
 import setupGlobalStore from '../utils/testing/setupGlobalStore';
-import { act, render, screen, waitFor } from '../utils/testing/testingLibrary';
-import { setupDatabaseAndSynchronizer } from '@joplin/lib/testing/test-utils';
+import { act, fireEvent, render, screen, waitFor } from '../utils/testing/testingLibrary';
+import { setupDatabaseAndSynchronizer, switchClient } from '@joplin/lib/testing/test-utils';
 import { msleep } from '@joplin/utils/time';
 import { getPinnedNoteIds, setNotesPinned, toggleNotesPinned } from '../utils/notePins';
 import Folder from '@joplin/lib/models/Folder';
@@ -17,6 +17,7 @@ let testStore: Store<AppState>;
 describe('NoteGrid', () => {
 	beforeEach(async () => {
 		await setupDatabaseAndSynchronizer(0);
+		await switchClient(0);
 		testStore = createMockReduxStore();
 		setupGlobalStore(testStore);
 	});
@@ -90,6 +91,27 @@ describe('NoteGrid', () => {
 		expect(screen.getByText('My login')).toBeVisible();
 		await act(() => msleep(300));
 		expect(screen.queryByText('secret body')).toBeNull();
+		unmount();
+	});
+
+	test('should tick an item from the card, and keep the order of the items', async () => {
+		const folder = await Folder.save({ title: 'Test folder' });
+		const note = await Note.save({ parent_id: folder.id, title: 'List', body: 'Intro\n\n- [x] Done\n- [ ] First\n- [ ] Second' });
+
+		const { unmount } = render(<TestProviderStack store={testStore}>
+			<NoteGrid items={await Note.previews(folder.id)} notesSource='test'/>
+		</TestProviderStack>);
+
+		const labels = () => screen.getAllByRole('checkbox').map(e => e.props.accessibilityLabel);
+		await waitFor(() => expect(labels()).toEqual(['First', 'Second', 'Done']));
+		expect(screen.getByText('Intro')).toBeVisible();
+
+		fireEvent.press(screen.getByRole('checkbox', { name: 'First' }));
+		await waitFor(async () => {
+			expect((await Note.load(note.id)).body).toBe('Intro\n\n- [x] Done\n- [x] First\n- [ ] Second');
+		});
+		expect(labels()).toEqual(['First', 'Second', 'Done']);
+		expect(screen.getByRole('checkbox', { name: 'First' })).toBeChecked();
 		unmount();
 	});
 });

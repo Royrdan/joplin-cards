@@ -871,6 +871,7 @@ packages/app-mobile/components/SyncWizard/SyncWizard.js
 packages/app-mobile/components/TagEditor.test.js
 packages/app-mobile/components/TagEditor.js
 packages/app-mobile/components/TextInput.js
+packages/app-mobile/components/UpdateNotice.js
 packages/app-mobile/components/accessibility/AccessibleView.test.js
 packages/app-mobile/components/accessibility/AccessibleView.js
 packages/app-mobile/components/accessibility/FocusControl/AutoFocusProvider.js
@@ -1094,6 +1095,8 @@ packages/app-mobile/utils/appReducer.test.js
 packages/app-mobile/utils/appReducer.js
 packages/app-mobile/utils/autodetectTheme.js
 packages/app-mobile/utils/buildStartupTasks.js
+packages/app-mobile/utils/cardsUpdate.test.js
+packages/app-mobile/utils/cardsUpdate.js
 packages/app-mobile/utils/checkPermissions.js
 packages/app-mobile/utils/commonParentDirectory.test.js
 packages/app-mobile/utils/commonParentDirectory.js
@@ -1141,6 +1144,10 @@ packages/app-mobile/utils/lockToSingleInstance.js
 packages/app-mobile/utils/makeShowMessageBox.test.js
 packages/app-mobile/utils/makeShowMessageBox.js
 packages/app-mobile/utils/memoizeOne.js
+packages/app-mobile/utils/noteChecklist.test.js
+packages/app-mobile/utils/noteChecklist.js
+packages/app-mobile/utils/noteColors.test.js
+packages/app-mobile/utils/noteColors.js
 packages/app-mobile/utils/noteOpenTransition.test.js
 packages/app-mobile/utils/noteOpenTransition.js
 packages/app-mobile/utils/notePins.js
