@@ -5,8 +5,10 @@ import { AppState } from '../utils/types';
 import { Store } from 'redux';
 import createMockReduxStore from '../utils/testing/createMockReduxStore';
 import setupGlobalStore from '../utils/testing/setupGlobalStore';
-import { render, screen, waitFor } from '../utils/testing/testingLibrary';
+import { act, render, screen, waitFor } from '../utils/testing/testingLibrary';
 import { setupDatabaseAndSynchronizer } from '@joplin/lib/testing/test-utils';
+import { msleep } from '@joplin/utils/time';
+import { getPinnedNoteIds, setNotesPinned, toggleNotesPinned } from '../utils/notePins';
 import Folder from '@joplin/lib/models/Folder';
 import Note from '@joplin/lib/models/Note';
 
@@ -40,7 +42,54 @@ describe('NoteGrid', () => {
 
 		expect(await screen.findByText(note1.title)).toBeVisible();
 		expect(await screen.findByText(note2.title)).toBeVisible();
-		await waitFor(() => expect(screen.getByText('Heading Some body text')).toBeVisible());
+		await waitFor(() => expect(screen.getByText('Heading\nSome body text')).toBeVisible());
 		expect(screen.getByText('Other content')).toBeVisible();
+	});
+
+	test('should show pinned notes first, in their own section', async () => {
+		const folder = await Folder.save({ title: 'Test folder' });
+		const noteA = await Note.save({ parent_id: folder.id, title: 'Note A' });
+		const noteB = await Note.save({ parent_id: folder.id, title: 'Note B' });
+		await setNotesPinned([noteB.id], true);
+		const notes = [noteA, noteB];
+
+		const { unmount } = render(<TestProviderStack store={testStore}>
+			<NoteGrid items={notes} notesSource='test'/>
+		</TestProviderStack>);
+
+		expect(await screen.findByText('Pinned')).toBeVisible();
+		expect(screen.getByText('Others')).toBeVisible();
+		const titles = screen.getAllByText(/^Note [AB]$/).map(e => e.props.children);
+		expect(titles).toEqual(['Note B', 'Note A']);
+		unmount();
+	});
+
+	test('should toggle pins', async () => {
+		const folder = await Folder.save({ title: 'Test folder' });
+		const a = await Note.save({ parent_id: folder.id, title: 'A' });
+		const b = await Note.save({ parent_id: folder.id, title: 'B' });
+		await toggleNotesPinned([a.id]);
+		expect(await getPinnedNoteIds()).toEqual([a.id]);
+		await toggleNotesPinned([a.id, b.id]);
+		expect((await getPinnedNoteIds()).sort()).toEqual([a.id, b.id].sort());
+		await toggleNotesPinned([a.id, b.id]);
+		expect(await getPinnedNoteIds()).toEqual([]);
+	});
+
+	test('should show sub-notebooks, and hide the preview of the configured notebooks', async () => {
+		const folder = await Folder.save({ title: 'Logins and Keys' });
+		const child = await Folder.save({ title: 'Child notebook', parent_id: folder.id });
+		await Note.save({ parent_id: folder.id, title: 'My login', body: 'secret body' });
+		const notes = await Note.previews(folder.id);
+
+		const { unmount } = render(<TestProviderStack store={testStore}>
+			<NoteGrid items={notes} subFolders={[child]} notesSource='test'/>
+		</TestProviderStack>);
+
+		expect(await screen.findByText('Child notebook')).toBeVisible();
+		expect(screen.getByText('My login')).toBeVisible();
+		await act(() => msleep(300));
+		expect(screen.queryByText('secret body')).toBeNull();
+		unmount();
 	});
 });

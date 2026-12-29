@@ -8,7 +8,7 @@ describe('getNotePreviewText', () => {
 
 	test('should strip Markdown syntax', () => {
 		const body = '# Title\n\n- [ ] **bold** item\n- [link](https://example.com) and ![img](:/abc123)\n\n> quote';
-		expect(getNotePreviewText(body)).toBe('Title bold item link and quote');
+		expect(getNotePreviewText(body)).toBe('Title\n☐ bold item\nlink and\nquote');
 	});
 
 	test('should truncate long bodies', () => {

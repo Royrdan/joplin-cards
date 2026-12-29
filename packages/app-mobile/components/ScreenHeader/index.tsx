@@ -5,6 +5,7 @@ import { View, Text, StyleSheet, TouchableOpacity, ViewStyle, TextStyle, ImageSt
 import BackButtonService from '../../services/BackButtonService';
 import NavService from '@joplin/lib/services/NavService';
 import { _, _n } from '@joplin/lib/locale';
+import { toggleNotesPinned } from '../../utils/notePins';
 import Note from '@joplin/lib/models/Note';
 import Folder from '@joplin/lib/models/Folder';
 import { themeStyle } from '../global-style';
@@ -70,8 +71,6 @@ interface ScreenHeaderProps {
 	onRedoButtonPress: OnPressCallback;
 	onSaveButtonPress: OnPressCallback;
 	sortButton_press?: OnPressCallback;
-	notesViewMode?: string;
-	onNotesViewModePress?: OnPressCallback;
 	onSearchButtonPress?: OnPressCallback;
 	onDeleteButtonPress?: OnPressCallback;
 
@@ -261,6 +260,17 @@ class ScreenHeaderComponent extends PureComponent<ScreenHeaderProps, ScreenHeade
 			await Note.duplicateMultipleNotes(noteIds, { ensureUniqueTitle: true });
 		} catch (error) {
 			alert(_n('This note could not be duplicated: %s', 'These notes could not be duplicated: %s', noteIds.length, error.message));
+		}
+	}
+
+	private async pinButton_press() {
+		const noteIds = this.props.selectedNoteIds;
+		this.props.dispatch({ type: 'NOTE_SELECTION_END' });
+
+		try {
+			await toggleNotesPinned(noteIds);
+		} catch (error) {
+			alert(_('Could not pin or unpin: %s', error.message));
 		}
 	}
 
@@ -561,16 +571,19 @@ class ScreenHeaderComponent extends PureComponent<ScreenHeaderProps, ScreenHeade
 			);
 		}
 
-		function notesViewModeButton(styles: ScreenHeaderStyles, onPress: OnPressCallback, isGrid: boolean) {
-			// The icon shows the mode the button switches to, as in file managers.
+		function pinButton(styles: ScreenHeaderStyles, onPress: OnPressCallback, disabled: boolean) {
 			return (
 				<IconButton
 					onPress={onPress}
-					themeId={themeId}
+					disabled={disabled}
 
-					description={isGrid ? _('Switch to list view') : _('Switch to grid view')}
-					iconName={isGrid ? 'ionicon list' : 'ionicon grid-outline'}
-					contentWrapperStyle={styles.iconButton}
+					themeId={themeId}
+					description={_('Pin or unpin')}
+					accessibilityHint={
+						disabled ? null : _('Pins the selected notes, or unpins them if they are all pinned')
+					}
+					contentWrapperStyle={disabled ? styles.iconButtonDisabled : styles.iconButton}
+					iconName='ionicon pin'
 					iconStyle={styles.topIcon}
 				/>
 			);
@@ -686,7 +699,7 @@ class ScreenHeaderComponent extends PureComponent<ScreenHeaderProps, ScreenHeade
 		const restoreButtonComp = selectedFolderInTrash && this.props.noteSelectionEnabled ? restoreButton(this.styles(), () => this.restoreButton_press(), headerItemDisabled) : null;
 		const duplicateButtonComp = !selectedFolderInTrash && this.props.noteSelectionEnabled ? duplicateButton(this.styles(), () => this.duplicateButton_press(), headerItemDisabled) : null;
 		const sortButtonComp = !this.props.noteSelectionEnabled && this.props.sortButton_press ? sortButton(this.styles(), () => this.props.sortButton_press()) : null;
-		const notesViewModeButtonComp = !this.props.noteSelectionEnabled && this.props.onNotesViewModePress ? notesViewModeButton(this.styles(), () => this.props.onNotesViewModePress(), this.props.notesViewMode === 'grid') : null;
+		const pinButtonComp = !selectedFolderInTrash && this.props.noteSelectionEnabled ? pinButton(this.styles(), () => this.pinButton_press(), headerItemDisabled) : null;
 		const togglePluginEditorButton = renderTogglePluginEditorButton(this.styles(), () => CommandService.instance().execute('toggleEditorPlugin'), false);
 
 		// To allow the notebook dropdown (and perhaps other components) to have sufficient
@@ -745,7 +758,7 @@ class ScreenHeaderComponent extends PureComponent<ScreenHeaderProps, ScreenHeade
 					{titleComp}
 					{restoreButtonComp}
 					{duplicateButtonComp}
-					{notesViewModeButtonComp}
+					{pinButtonComp}
 					{sortButtonComp}
 					{menuComp}
 				</View>

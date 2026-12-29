@@ -1,7 +1,7 @@
 import * as React from 'react';
 
-import { FlatList, View } from 'react-native';
-import NoteItem from '../../NoteItem';
+import { View } from 'react-native';
+import NoteGrid from '../../NoteGrid';
 import { useEffect, useRef, useState } from 'react';
 import useQueuedAsyncEffect from '@joplin/lib/hooks/useQueuedAsyncEffect';
 import { NoteEntity } from '@joplin/lib/services/database/types';
@@ -21,7 +21,6 @@ interface Props {
 
 const useResults = (props: Props) => {
 	const [notes, setNotes] = useState<NoteEntity[]>([]);
-	const [highlightedWord, setHighlightedWord] = useState('');
 	const [isProcessing, setIsProcessing] = useState(false);
 	const query = props.query;
 	const ftsEnabled = props.ftsEnabled;
@@ -57,7 +56,6 @@ const useResults = (props: Props) => {
 			if (event.cancelled) return;
 
 			props.onHighlightedWordsChange(searchTerms);
-			setHighlightedWord(SearchEngine.instance().createQueryFromTerms(searchTerms));
 			setNotes(notes);
 		} finally {
 			setIsProcessing(false);
@@ -66,7 +64,6 @@ const useResults = (props: Props) => {
 
 	return {
 		notes,
-		highlightedWord,
 		isPending: isProcessing,
 	};
 };
@@ -102,7 +99,7 @@ const useIsLongRunning = (isPending: boolean) => {
 const containerStyle = { flex: 1 };
 
 const SearchResults: React.FC<Props> = props => {
-	const { notes, highlightedWord, isPending } = useResults(props);
+	const { notes, isPending } = useResults(props);
 	// Don't show the progress bar immediately, only show if the search
 	// is taking some time.
 	const longRunning = useIsLongRunning(isPending);
@@ -116,12 +113,8 @@ const SearchResults: React.FC<Props> = props => {
 	return (
 		<View style={containerStyle}>
 			{progressBar}
-			<FlatList
-				data={notes}
-				extraData={highlightedWord}
-				keyExtractor={(item) => item.id}
-				renderItem={event => <NoteItem note={event.item} highlightedWord={highlightedWord} />}
-			/>
+			{/* Results are sorted by relevance, so pinned notes are left in place */}
+			<NoteGrid items={notes} notesSource={props.query} groupPinned={false} />
 		</View>
 	);
 };

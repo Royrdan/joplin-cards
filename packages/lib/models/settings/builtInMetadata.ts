@@ -1437,18 +1437,14 @@ const builtInMetadata = (Setting: typeof SettingType) => {
 			isGlobal: true,
 		},
 
-		'notes.viewMode': {
-			value: 'list',
+		'notes.hidePreviewNotebooks': {
+			value: 'Logins and Keys',
 			type: SettingItemType.String,
-			isEnum: true,
 			public: true,
 			appTypes: [AppType.Mobile],
 			section: 'appearance',
-			label: () => _('Notes view'),
-			options: () => ({
-				list: _('List'),
-				grid: _('Grid'),
-			}),
+			label: () => _('Notebooks without previews'),
+			description: () => _('Comma-separated notebook titles. Notes in these notebooks only show their title until they are opened.'),
 			storage: SettingStorage.File,
 			isGlobal: true,
 		},

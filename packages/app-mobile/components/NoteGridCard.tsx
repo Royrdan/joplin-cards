@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { connect } from 'react-redux';
-import { Text, StyleSheet, View, ViewStyle, AccessibilityInfo, Pressable } from 'react-native';
+import { Text, StyleSheet, View, ViewStyle, AccessibilityInfo, Pressable, Image } from 'react-native';
 import Note from '@joplin/lib/models/Note';
 import { themeStyle } from './global-style';
 import { _ } from '@joplin/lib/locale';
@@ -12,6 +12,8 @@ import useOnLongPressProps from '../utils/hooks/useOnLongPressProps';
 import isNoteLockEnabled from '@joplin/lib/services/noteLock/isNoteLockEnabled';
 import Icon from './Icon';
 import isSyncDisabledConflict from '@joplin/lib/services/noteList/isSyncDisabledConflict';
+import Folder from '@joplin/lib/models/Folder';
+import Resource from '@joplin/lib/models/Resource';
 import getNotePreviewText from '../utils/getNotePreviewText';
 import { clearNoteOpenTransition, requestNoteOpenTransition } from '../utils/noteOpenTransition';
 
@@ -20,11 +22,33 @@ interface Props {
 	themeId: number;
 	note: NoteEntity;
 	width: number;
+	pinned: boolean;
+	// Comma-separated titles of the notebooks whose notes shouldn't have a preview
+	hidePreviewNotebooks: string;
 	noteSelectionEnabled: boolean;
 	selectedNoteIds: string[];
 }
 
-const previewLineCount = 6;
+const previewLineCount = 7;
+const thumbnailHeight = 110;
+
+// Local path of the first image of the note that is downloaded and decrypted, if any.
+const firstImageUri = async (body: string) => {
+	if (!body) return '';
+	const ids = Array.from(body.matchAll(/(?:!\[[^\]]*\]\(|<img[^>]+src=["']):\/([0-9a-fA-F]{32})/g)).map(m => m[1]);
+	for (const id of ids.slice(0, 3)) {
+		const resource = await Resource.load(id);
+		if (!resource || !Resource.isSupportedImageMimeType(resource.mime) || resource.mime === 'image/svg+xml') continue;
+		if (!await Resource.isReady(resource)) continue;
+		return `file://${Resource.fullPath(resource)}`;
+	}
+	return '';
+};
+
+const isPreviewHidden = (folderTitle: string, hidePreviewNotebooks: string) => {
+	const titles = (hidePreviewNotebooks ?? '').split(',').map(t => t.trim().toLowerCase()).filter(t => !!t);
+	return titles.includes((folderTitle ?? '').trim().toLowerCase());
+};
 
 const useStyles = (themeId: number, width: number) => {
 	return useMemo(() => {
@@ -33,7 +57,7 @@ const useStyles = (themeId: number, width: number) => {
 		const card: ViewStyle = {
 			width,
 			minHeight: 110,
-			maxHeight: 190,
+			maxHeight: 260,
 			borderWidth: 1,
 			borderColor: theme.dividerColor,
 			borderRadius: 8,
@@ -53,8 +77,13 @@ const useStyles = (themeId: number, width: number) => {
 				flexDirection: 'row',
 				alignItems: 'center',
 			},
+			pinIcon: {
+				color: theme.colorFaded,
+				fontSize: theme.fontSizeSmaller,
+				marginLeft: 6,
+			},
 			title: {
-				flexShrink: 1,
+				flex: 1,
 				color: theme.color,
 				fontSize: theme.fontSize,
 				fontWeight: 'bold',
@@ -69,6 +98,14 @@ const useStyles = (themeId: number, width: number) => {
 				color: theme.colorFaded,
 				fontSize: theme.fontSizeSmaller,
 			},
+			thumbnail: {
+				width: width - 2,
+				height: thumbnailHeight,
+				marginTop: -10,
+				marginLeft: -10,
+				marginBottom: 8,
+				backgroundColor: theme.dividerColor,
+			},
 			completed: {
 				opacity: 0.4,
 			},
@@ -81,6 +118,7 @@ const NoteGridCardComponent: React.FC<Props> = memo(props => {
 	const suppressPressUntilRef = useRef(0);
 	const cardRef = useRef<View>(null);
 	const [preview, setPreview] = useState('');
+	const [imageUri, setImageUri] = useState('');
 
 	const note = props.note ?? {};
 	const noteId = note.id;
@@ -93,13 +131,19 @@ const NoteGridCardComponent: React.FC<Props> = memo(props => {
 	useEffect(() => {
 		let cancelled = false;
 		setPreview('');
+		setImageUri('');
 		if (!noteId || isEncrypted || isLocked) return () => {};
 		void (async () => {
-			const withBody = await Note.load(noteId, { fields: ['body'] });
-			if (!cancelled && withBody) setPreview(getNotePreviewText(withBody.body));
+			const withBody = await Note.load(noteId, { fields: ['body', 'parent_id'] });
+			if (cancelled || !withBody) return;
+			const folder = await Folder.load(withBody.parent_id);
+			if (cancelled || (folder && isPreviewHidden(folder.title, props.hidePreviewNotebooks))) return;
+			setPreview(getNotePreviewText(withBody.body));
+			const uri = await firstImageUri(withBody.body);
+			if (!cancelled) setImageUri(uri);
 		})();
 		return () => { cancelled = true; };
-	}, [noteId, note.updated_time, isEncrypted, isLocked]);
+	}, [noteId, note.parent_id, note.updated_time, isEncrypted, isLocked, props.hidePreviewNotebooks]);
 
 	const onPress = useCallback(() => {
 		if (Date.now() < suppressPressUntilRef.current) return;
@@ -168,6 +212,15 @@ const NoteGridCardComponent: React.FC<Props> = memo(props => {
 			onPress={onPress}
 			{...onLongPressProps}
 		>
+			{!!imageUri && <Image
+				source={{ uri: imageUri }}
+				style={styles.thumbnail}
+				resizeMode='cover'
+				// Decode a scaled-down copy: photos can be many megapixels
+				resizeMethod='resize'
+				accessibilityElementsHidden={true}
+				importantForAccessibility='no'
+			/>}
 			<View style={styles.titleRow}>
 				{isTodo && <Icon
 					name={todoCompleted ? 'fas fa-check-square' : 'far fa-square'}
@@ -177,8 +230,9 @@ const NoteGridCardComponent: React.FC<Props> = memo(props => {
 				{showSyncDisabledIcon && <Icon name='ionicon cloud-offline-outline' style={styles.icon} accessibilityLabel={_('Local only')} />}
 				{showLockIcon && <Icon name='fas fa-lock' style={styles.icon} accessibilityLabel={_('Locked')} />}
 				<Text style={styles.title} numberOfLines={2}>{noteTitle}</Text>
+				{props.pinned && <Icon name='fas fa-thumbtack' style={styles.pinIcon} accessibilityLabel={_('Pinned')} />}
 			</View>
-			{!!preview && <Text style={styles.preview} numberOfLines={previewLineCount}>{preview}</Text>}
+			{!!preview && <Text style={styles.preview} numberOfLines={imageUri ? 3 : previewLineCount}>{preview}</Text>}
 		</Pressable>
 	);
 });
@@ -186,6 +240,7 @@ const NoteGridCardComponent: React.FC<Props> = memo(props => {
 export default connect((state: AppState) => {
 	return {
 		themeId: state.settings.theme,
+		hidePreviewNotebooks: state.settings['notes.hidePreviewNotebooks'],
 		noteSelectionEnabled: state.noteSelectionEnabled,
 		selectedNoteIds: state.selectedNoteIds,
 	};

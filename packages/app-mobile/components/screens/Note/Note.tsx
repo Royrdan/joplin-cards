@@ -11,6 +11,7 @@ import * as React from 'react';
 import { Keyboard, View, TextInput, StyleSheet, Linking, Share, NativeSyntheticEvent, useWindowDimensions, Text } from 'react-native';
 import { Platform, PermissionsAndroid } from 'react-native';
 import { connect } from 'react-redux';
+import { toggleNotesPinned } from '../../../utils/notePins';
 import Note from '@joplin/lib/models/Note';
 import BaseItem from '@joplin/lib/models/BaseItem';
 import ItemChange from '@joplin/lib/models/ItemChange';
@@ -1734,6 +1735,20 @@ class NoteScreenComponent extends BaseScreenComponent<ComponentProps, State> imp
 			// The when-clause context lags the local undecryptable state by a render and the menu
 			// is cached, so that one input is patched from the component's own state.
 			addButtonFromCommand('setTags', { icon: 'material tag-outline', disabled: !commandService.isEnabled('setTags', whenContext) || (isNoteLockEnabled() && this.state.noteLockUndecryptable) });
+		}
+
+		if (isSaved && !isDeleted) {
+			output.push({
+				title: _('Pin or unpin'),
+				icon: 'material pin-outline',
+				onPress: async () => {
+					try {
+						await toggleNotesPinned([note.id]);
+					} catch (error) {
+						await this.props.dialogs.error(error.message);
+					}
+				},
+			});
 		}
 
 		output.push({

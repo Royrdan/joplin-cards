@@ -4,14 +4,14 @@ import { Component } from 'react';
 
 import { connect } from 'react-redux';
 import { Dispatch } from 'redux';
-import { FlatList, Text, StyleSheet, Button, View } from 'react-native';
+import { Text, StyleSheet, Button, View } from 'react-native';
 import { FolderEntity, NoteEntity } from '@joplin/lib/services/database/types';
 import { AppState } from '../utils/types';
 import getEmptyFolderMessage from '@joplin/lib/components/shared/NoteList/getEmptyFolderMessage';
 import Folder from '@joplin/lib/models/Folder';
 
 import { _ } from '@joplin/lib/locale';
-import NoteItem from './NoteItem';
+import memoizeOne from '../utils/memoizeOne';
 import NoteGrid from './NoteGrid';
 import { themeStyle } from './global-style';
 
@@ -23,11 +23,10 @@ interface NoteListProps {
 	folders: FolderEntity[];
 	noteSelectionEnabled?: boolean;
 	selectedFolderId: string|null;
-	viewMode: string;
+	notesParentType: string;
 }
 
 class NoteListComponent extends Component<NoteListProps> {
-	private rootRef_: FlatList;
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- StyleSheet.NamedStyles<T> requires T to be the style record being passed; `any` matches the existing pattern in other mobile components
 	private styles_: Record<string, StyleSheet.NamedStyles<any>>;
 
@@ -38,7 +37,6 @@ class NoteListComponent extends Component<NoteListProps> {
 			items: [],
 			selectedItemIds: [],
 		};
-		this.rootRef_ = null;
 		this.styles_ = {};
 
 		this.createNotebookButton_click = this.createNotebookButton_click.bind(this);
@@ -78,25 +76,20 @@ class NoteListComponent extends Component<NoteListProps> {
 		});
 	}
 
-	public UNSAFE_componentWillReceiveProps(newProps: NoteListProps) {
-		// Make sure scroll position is reset when switching from one folder to another or to a tag list.
-		if (this.rootRef_ && newProps.notesSource !== this.props.notesSource) {
-			this.rootRef_.scrollToOffset({ offset: 0, animated: false });
-		}
-	}
+	// Sub-notebooks of the current notebook. Without them, a notebook that only contains other
+	// notebooks would look empty.
+	private subFolders = memoizeOne((folders: FolderEntity[], notesParentType: string, selectedFolderId: string|null) => {
+		if (notesParentType !== 'Folder' || !selectedFolderId) return [];
+		return folders
+			.filter(f => f.parent_id === selectedFolderId && !f.deleted_time)
+			.sort((a, b) => Folder.displayTitle(a).localeCompare(Folder.displayTitle(b), undefined, { numeric: true }));
+	});
 
 	public render() {
-		// `enableEmptySections` is to fix this warning: https://github.com/FaridSafi/react-native-gifted-listview/issues/39
+		const subFolders = this.subFolders(this.props.folders, this.props.notesParentType, this.props.selectedFolderId);
 
-		if (this.props.items.length && this.props.viewMode === 'grid') {
-			return <NoteGrid items={this.props.items} notesSource={this.props.notesSource} />;
-		} else if (this.props.items.length) {
-			return <FlatList
-				ref={ref => { this.rootRef_ = ref; }}
-				data={this.props.items}
-				renderItem={({ item, index }) => <NoteItem note={item} index={index} />}
-				keyExtractor={item => item.id}
-			/>;
+		if (this.props.items.length || subFolders.length) {
+			return <NoteGrid items={this.props.items} subFolders={subFolders} notesSource={this.props.notesSource} />;
 		} else {
 			if (!Folder.atLeastOneRealFolderExists(this.props.folders)) {
 				const noItemMessage = _('You currently have no notebooks.');
@@ -124,7 +117,7 @@ const NoteList = connect((state: AppState) => {
 		themeId: state.settings.theme,
 		noteSelectionEnabled: state.noteSelectionEnabled,
 		selectedFolderId: state.selectedFolderId,
-		viewMode: state.settings['notes.viewMode'],
+		notesParentType: state.notesParentType,
 	};
 })(NoteListComponent);
 

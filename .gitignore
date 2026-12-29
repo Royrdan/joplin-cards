@@ -839,8 +839,13 @@ packages/app-mobile/components/NoteEditor/hooks/useEditorCommandHandler.test.js
 packages/app-mobile/components/NoteEditor/hooks/useEditorCommandHandler.js
 packages/app-mobile/components/NoteEditor/testing/createTestEditorProps.js
 packages/app-mobile/components/NoteEditor/types.js
+packages/app-mobile/components/NoteGrid.test.js
+packages/app-mobile/components/NoteGrid.js
+packages/app-mobile/components/NoteGridCard.js
 packages/app-mobile/components/NoteItem.js
 packages/app-mobile/components/NoteList.js
+packages/app-mobile/components/NoteOpenTransition.test.js
+packages/app-mobile/components/NoteOpenTransition.js
 packages/app-mobile/components/ProfileSwitcher/ProfileEditor.js
 packages/app-mobile/components/ProfileSwitcher/ProfileSwitcher.js
 packages/app-mobile/components/ProfileSwitcher/useProfileConfig.js
@@ -1111,6 +1116,8 @@ packages/app-mobile/utils/fs-driver/tarExtract.test.js
 packages/app-mobile/utils/fs-driver/tarExtract.js
 packages/app-mobile/utils/fs-driver/testUtil/createFilesFromPathRecord.js
 packages/app-mobile/utils/fs-driver/testUtil/verifyDirectoryMatches.js
+packages/app-mobile/utils/getNotePreviewText.test.js
+packages/app-mobile/utils/getNotePreviewText.js
 packages/app-mobile/utils/getPackageInfo.js
 packages/app-mobile/utils/getVersionInfoText.js
 packages/app-mobile/utils/hooks/useBackHandler.js
@@ -1133,6 +1140,10 @@ packages/app-mobile/utils/lastEmoji.js
 packages/app-mobile/utils/lockToSingleInstance.js
 packages/app-mobile/utils/makeShowMessageBox.test.js
 packages/app-mobile/utils/makeShowMessageBox.js
+packages/app-mobile/utils/memoizeOne.js
+packages/app-mobile/utils/noteOpenTransition.test.js
+packages/app-mobile/utils/noteOpenTransition.js
+packages/app-mobile/utils/notePins.js
 packages/app-mobile/utils/pickDocument.js
 packages/app-mobile/utils/pickImageFile.test.js
 packages/app-mobile/utils/pickImageFile.js
